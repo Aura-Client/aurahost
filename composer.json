@@ -1,0 +1,14 @@
+{
+  "name": "aurahost/platform",
+  "description": "AuraHost - platforma hostingowa Minecraft",
+  "type": "project",
+  "require": {
+    "php": ">=8.3",
+    "ext-pdo": "*",
+    "ext-curl": "*",
+    "vlucas/phpdotenv": "^5.6",
+    "stripe/stripe-php": "^16.0",
+    "phpmailer/phpmailer": "^6.9"
+  },
+  "autoload": { "files": ["app/helpers.php","app/services/Ptero.php","app/services/Mailer.php","app/services/Provisioner.php","app/views/layout.php"] }
+}
