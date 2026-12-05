@@ -4,7 +4,7 @@ Platforma sprzedaży hostingu Minecraft (PHP 8.3, MySQL, Pterodactyl, Stripe).
 
 ## Uruchomienie
 1. `composer install`
-2. Utwórz bazę i zaimportuj `database/migrations/001_schema.sql`
+2. Utwórz bazę i zaimportuj kolejno `database/migrations/001_schema.sql` oraz `database/migrations/002_wallet.sql` (portfel i kategorie pakietów).
 3. `cp .env.example .env` i uzupełnij (baza, Pterodactyl, Stripe)
 4. Docroot serwera WWW ustaw na katalog `public/` (zalecane). Katalogi `app/`, `storage/`, `database/`, `vendor/`, `.env` muszą być poza docroot.
    Jeśli docroot = katalog główny projektu, działa `.htaccess` (Apache).
@@ -22,7 +22,7 @@ Platforma sprzedaży hostingu Minecraft (PHP 8.3, MySQL, Pterodactyl, Stripe).
 - Konsola i wysyłanie plików łączą się z przeglądarki bezpośrednio z Wings: w `config.yml` Wings dodaj domenę AuraHost do `allowed_origins`.
 
 ## Stan funkcji
-Aktywne: rejestracja/logowanie/reset hasła/weryfikacja e-mail, dashboard, lista serwerów, konsola WebSocket, menedżer plików z edytorem, START/STOP/RESTART/KILL, statystyki i wykres, backupy, bazy danych, zmiana nazwy, tickety, zamówienia, Stripe Checkout + webhook, automatyczne tworzenie serwera, panel admina (klienci, serwery, pakiety, kody, zamówienia, tickety, infrastruktura).
+Aktywne: rejestracja/logowanie/reset hasła/weryfikacja e-mail, dashboard, lista serwerów, konsola WebSocket, menedżer plików z edytorem, START/STOP/RESTART/KILL, statystyki i wykres, backupy, bazy danych, zmiana nazwy, tickety, zamówienia, Stripe Checkout + webhook, automatyczne tworzenie serwera, portfel (doładowania Stripe, historia operacji, zakupy z salda), kategorie pakietów, panel admina (klienci, serwery, pakiety, kody, zamówienia, tickety, infrastruktura).
 W trakcie wdrażania (oznaczone w UI jako nieaktywne): zmiana oprogramowania/wersji na istniejącym serwerze, harmonogramy, użytkownicy serwera, zakładka Sieć.
 Nie ma: automatycznego odnawiania (płatność jest jednorazowa na 30 dni), faktur PDF (tabela `invoices` czeka), kopii zapasowych bazy AuraHost (użyj mysqldump w cronie).
 
