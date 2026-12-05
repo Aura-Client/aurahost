@@ -1,8 +1,8 @@
 <?php
 require __DIR__.'/../../../app/bootstrap.php';
-\\Stripe\\Stripe::setApiKey(env('STRIPE_SECRET_KEY'));
+\Stripe\Stripe::setApiKey(env('STRIPE_SECRET_KEY'));
 $payload = file_get_contents('php://input');
-try { $ev = \\Stripe\\Webhook::constructEvent($payload, $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '', env('STRIPE_WEBHOOK_SECRET')); }
+try { $ev = \Stripe\Webhook::constructEvent($payload, $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '', env('STRIPE_WEBHOOK_SECRET')); }
 catch (Throwable $e) { log_act(null, 'stripe.bad_signature', client_ip()); http_response_code(400); exit('bad signature'); }
 
 $s = $ev->data->object;
