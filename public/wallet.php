@@ -19,8 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q("INSERT INTO wallet_topups (user_id,amount_grosz,status) VALUES (?,?, 'pending')", [$u['id'], $amount]);
         $topupId = (int)db()->lastInsertId();
 
-        \\Stripe\\Stripe::setApiKey(env('STRIPE_SECRET_KEY'));
-        $session = \\Stripe\\Checkout\\Session::create([
+        \Stripe\Stripe::setApiKey(env('STRIPE_SECRET_KEY'));
+        $session = \Stripe\Checkout\\Session::create([
             'mode' => 'payment',
             'customer_email' => $u['email'],
             'client_reference_id' => 'wallet-'.$topupId,
