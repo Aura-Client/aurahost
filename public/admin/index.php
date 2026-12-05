@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'srv_create':
                 $usr = q('SELECT * FROM users WHERE email=?', [strtolower(trim($_POST['email']))])->fetch(); $prod = q('SELECT * FROM products WHERE id=?', [(int)$_POST['plan']])->fetch();
                 $sw = $_POST['software'] ?? ''; $ver = trim($_POST['version'] ?? '');
-                if (!$usr || !$prod || !isset(softwares()[$sw]) || !preg_match('/^[0-9A-Za-z.\-+_]{1,20}$/', $ver) || mb_strlen(trim($_POST['name'])) < 3) throw new RuntimeException('Uzupełnij poprawnie wszystkie pola (klient musi istnieć).');
+                if (!$usr || !$prod || !isset(softwares()[$sw]) || !preg_match('/^[0-9A-Za-z.\\-+_]{1,20}$/', $ver) || mb_strlen(trim($_POST['name'])) < 3) throw new RuntimeException('Uzupełnij poprawnie wszystkie pola (klient musi istnieć).');
                 q("INSERT INTO orders (user_id,product_id,server_name,software,mc_version,amount_grosz,payment_status) VALUES (?,?,?,?,?,0,'paid')", [$usr['id'], $prod['id'], trim($_POST['name']), $sw, $ver]);
                 $r = Provisioner::fulfill((int)db()->lastInsertId()); log_act($aid, 'admin.srv_create', $usr['email']);
                 flash($r === 'created' ? 'Serwer utworzony.' : 'Nie udało się utworzyć serwera – szczegóły w zamówieniu.', $r === 'created' ? 'ok' : 'err'); back('servers');
@@ -41,14 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 log_act($aid, 'admin.'.$do, (string)$s['id']); flash('Wykonano.'); back('servers');
             case 'plan_save':
-                $name = trim($_POST['name']); $price = (int)round((float)str_replace(',', '.', $_POST['price']) * 100);
-                if ($name === '' || $price < 200) throw new RuntimeException('Podaj nazwę i cenę (min. 2,00 zł).');
+                $name = trim($_POST['name']); $category = trim($_POST['category'] ?? 'Minecraft'); $price = (int)round((float)str_replace(',', '.', $_POST['price']) * 100);
+                if ($name === '' || $category === '' || mb_strlen($category) > 60 || $price < 200) throw new RuntimeException('Podaj nazwę, kategorię (max. 60 znaków) i cenę (min. 2,00 zł).');
                 $f = [(int)$_POST['ram'], (int)$_POST['cpu'], (int)$_POST['disk'], (int)$_POST['dbs'], (int)$_POST['bks'], $_POST['node'] !== '' ? (int)$_POST['node'] : null];
                 if (!empty($_POST['id'])) {
-                    $id = (int)$_POST['id']; q('UPDATE products SET name=?, description=?, price_grosz=?, is_active=?, sort_order=? WHERE id=?', [$name, trim($_POST['desc']), $price, isset($_POST['active']) ? 1 : 0, (int)$_POST['sort'], $id]);
+                    $id = (int)$_POST['id']; q('UPDATE products SET name=?, category=?, description=?, price_grosz=?, is_active=?, sort_order=? WHERE id=?', [$name, $category, trim($_POST['desc']), $price, isset($_POST['active']) ? 1 : 0, (int)$_POST['sort'], $id]);
                     q('UPDATE server_plans SET ram_mb=?, cpu_percent=?, disk_mb=?, max_databases=?, max_backups=?, node_id=? WHERE product_id=?', [...$f, $id]);
                 } else {
-                    q('INSERT INTO products (name,description,price_grosz,is_active,sort_order) VALUES (?,?,?,?,?)', [$name, trim($_POST['desc']), $price, isset($_POST['active']) ? 1 : 0, (int)$_POST['sort']]);
+                    q('INSERT INTO products (name,category,description,price_grosz,is_active,sort_order) VALUES (?,?,?,?,?,?)', [$name, $category, trim($_POST['desc']), $price, isset($_POST['active']) ? 1 : 0, (int)$_POST['sort']]);
                     q('INSERT INTO server_plans (ram_mb,cpu_percent,disk_mb,max_databases,max_backups,node_id,product_id) VALUES (?,?,?,?,?,?,?)', [...$f, (int)db()->lastInsertId()]);
                 }
                 log_act($aid, 'admin.plan_save', $name); flash('Pakiet zapisany.'); back('plans');
@@ -78,8 +78,9 @@ case 'users':
     if (isset($_GET['u'])) { $v = q('SELECT * FROM users WHERE id=?', [(int)$_GET['u']])->fetch(); if (!$v) { echo '<div class="empty">Nie znaleziono klienta.</div>'; break; }
         $ss = q('SELECT * FROM servers WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $oo = q('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $pp = q('SELECT pa.* FROM payments pa JOIN orders o ON o.id=pa.order_id WHERE o.user_id=? ORDER BY pa.id DESC', [$v['id']])->fetchAll(); ?>
 <h1><?= e($v['display_name']) ?></h1><p class="sub"><?= e($v['email']) ?> · <span class="pill <?= e($v['status']) ?>"><?= e($v['status']) ?></span> · <a href="?p=users">← lista</a></p>
-<div class="row" style="margin-bottom:16px"><?= $v['status'] === 'active' ? $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') : $form('user_status', ['id' => $v['id'], 'status' => 'active'], 'Przywróć dostęp', 'btn sm primary') ?></div>
+<div class="row" style="margin-bottom:16px"><?= $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') ?></div>
 <div class="card"><h2>Serwery</h2><?php foreach ($ss as $s) echo '<p>'.e($s['name']).' <span class="pill '.e($s['status']).'">'.e($s['status']).'</span></p>'; if (!$ss) echo '<span class="muted">Brak.</span>'; ?></div>
+<div class="card"><h2>Portfel</h2><p>Saldo: <strong><?= money((int)$v['wallet_balance_grosz']) ?></strong></p></div>
 <div class="card"><h2>Zamówienia</h2><?php foreach ($oo as $o) echo '<p>#'.$o['id'].' '.e($o['server_name']).' '.money($o['amount_grosz']).' <span class="pill '.e($o['payment_status']).'">'.e($o['payment_status']).'</span></p>'; if (!$oo) echo '<span class="muted">Brak.</span>'; ?></div>
 <div class="card"><h2>Płatności</h2><?php foreach ($pp as $x) echo '<p>'.e($x['created_at']).' '.money($x['amount_grosz']).' '.e($x['status']).'</p>'; if (!$pp) echo '<span class="muted">Brak.</span>'; ?></div>
 <?php break; }
@@ -106,7 +107,7 @@ case 'plans':
     $rows = q('SELECT p.*, sp.ram_mb, sp.cpu_percent, sp.disk_mb, sp.max_databases, sp.max_backups, sp.node_id FROM products p LEFT JOIN server_plans sp ON sp.product_id=p.id ORDER BY p.sort_order, p.id')->fetchAll();
     $pf = function (?array $r) { $r ??= []; $v = fn($k, $d = '') => e($r[$k] ?? $d); ob_start(); ?>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="do" value="plan_save"><?= !empty($r['id']) ? '<input type="hidden" name="id" value="'.(int)$r['id'].'">' : '' ?><h2><?= $r ? 'Edytuj: '.$v('name') : 'Nowy pakiet' ?></h2>
-<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:0"><label>Nazwa<input name="name" value="<?= $v('name') ?>" required></label><label>Cena zł/mies.<input name="price" value="<?= isset($r['price_grosz']) ? number_format($r['price_grosz'] / 100, 2, '.', '') : '' ?>" required></label>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:0"><label>Nazwa<input name="name" value="<?= $v('name') ?>" required></label><label>Kategoria<input name="category" value="<?= $v('category', 'Minecraft') ?>" maxlength="60" required placeholder="np. Minecraft"></label><label>Cena zł/mies.<input name="price" value="<?= isset($r['price_grosz']) ? number_format($r['price_grosz'] / 100, 2, '.', '') : '' ?>" required></label>
 <label>RAM (MB)<input name="ram" value="<?= $v('ram_mb', 2048) ?>" required></label><label>CPU (%)<input name="cpu" value="<?= $v('cpu_percent', 100) ?>" required></label><label>Dysk (MB)<input name="disk" value="<?= $v('disk_mb', 10240) ?>" required></label>
 <label>Bazy<input name="dbs" value="<?= $v('max_databases', 1) ?>" required></label><label>Backupy<input name="bks" value="<?= $v('max_backups', 2) ?>" required></label><label>ID węzła (puste = domyślny)<input name="node" value="<?= $v('node_id') ?>"></label>
 <label>Kolejność<input name="sort" value="<?= $v('sort_order', 0) ?>"></label></div><label>Opis<input name="desc" value="<?= $v('description') ?>"></label>
@@ -145,7 +146,7 @@ default:
     $stats = ['Klienci' => $c("SELECT COUNT(*) FROM users WHERE role='user'"), 'Serwery' => $c("SELECT COUNT(*) FROM servers WHERE status<>'deleted'"), 'Aktywne' => $c("SELECT COUNT(*) FROM servers WHERE status='active'"), 'Zainstalowane' => $c("SELECT COUNT(*) FROM servers WHERE status='installing'"), 'Zawieszone' => $c("SELECT COUNT(*) FROM servers WHERE status='suspended'"), 'Zamówienia' => $c('SELECT COUNT(*) FROM orders')];
     $rev = $c("SELECT COALESCE(SUM(amount_grosz),0) FROM payments WHERE status='paid'"); $last = q('SELECT pa.*, u.email FROM payments pa JOIN orders o ON o.id=pa.order_id JOIN users u ON u.id=o.user_id ORDER BY pa.id DESC LIMIT 8')->fetchAll(); ?>
 <h1>Dashboard administratora</h1><p class="sub">Status węzłów: <?= $i['panel'] ? count(array_filter($i['nodes'], fn($n) => $n['wings'])).' / '.count($i['nodes']).' osiągalnych' : 'brak połączenia z Pterodactylem' ?></p>
-<div class="grid"><?php foreach ($stats as $k => $v) echo '<div class="card stat"><b>'.$v.'</b><span>'.e($k).'</span></div>'; ?><div class="card stat"><b><?= money($rev) ?></b><span>Przychody</span></div></div>
+<div class="grid"><?php foreach ($stats as $k => $v) echo '<div class="card stat"><b>'.$v.'</b><span>'.e($k).'</span></div>'; ?><div class="card stat"><b><?= money($rev) ?></b><span>Przychody (Stripe – zamówienia)</span></div></div>
 <div class="card"><h2>Ostatnie płatności</h2><?php if (!$last) echo '<div class="empty">Brak płatności.</div>'; foreach ($last as $x) echo '<p>'.e($x['created_at']).' · '.e($x['email']).' · '.money($x['amount_grosz']).'</p>'; ?></div>
 <?php }
 page_foot();

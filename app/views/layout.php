@@ -5,7 +5,7 @@ function page_head(string $title, string $mode = 'auth', string $head = ''): voi
     echo '<title>'.e($title).' – AuraHost</title><link rel="stylesheet" href="/assets/css/panel.css">'.$head.'</head><body class="'.e($mode).'">';
     if ($mode === 'panel' && $u) {
         $cur = basename($_SERVER['SCRIPT_NAME']);
-        $items = [['dashboard.php', 'Dashboard'], ['servers.php', 'Moje serwery'], ['orders.php', 'Zamówienia'], ['payments.php', 'Płatności'], ['profile.php', 'Profil'], ['support.php', 'Pomoc techniczna']];
+        $items = [['dashboard.php', 'Dashboard'], ['servers.php', 'Moje serwery'], ['order.php', 'Zamów serwer'], ['wallet.php', 'Portfel'], ['orders.php', 'Zamówienia'], ['payments.php', 'Płatności'], ['profile.php', 'Profil'], ['support.php', 'Pomoc techniczna']];
         if ($u['role'] === 'admin') $items[] = ['admin/index.php', 'Panel admina'];
         $items[] = ['logout.php', 'Wyloguj'];
         echo '<aside class="side"><a class="brand" href="/dashboard.php">AuraHost</a><nav>';
