@@ -15,13 +15,16 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>openTab(b.dat
 const hist={cpu:[],ram:[]};let limits=null;
 function draw(){const c=$('#chart'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
  [['cpu','#69B6FF'],['ram','#36C98F']].forEach(([k,col])=>{x.strokeStyle=col;x.lineWidth=2;x.beginPath();hist[k].forEach((v,i)=>{const px=i*(c.width/59),py=c.height-4-Math.min(100,v)/100*(c.height-8);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()})}
-function stats(st){if(!limits)return;const ram=st.memory_bytes/1048576/limits.memory*100,cpu=st.cpu_absolute/limits.cpu*100;
+function stats(st){if(!limits)return;const ram=limits.memory?st.memory_bytes/1048576/limits.memory*100:0,cpu=limits.cpu?st.cpu_absolute/limits.cpu*100:0,disk=limits.disk?st.disk_bytes/1048576/limits.disk*100:0;
  hist.cpu.push(cpu);hist.ram.push(ram);if(hist.cpu.length>60){hist.cpu.shift();hist.ram.shift()}
- $('#r-ram').textContent=fmt(st.memory_bytes)+' / '+limits.memory+' MB';$('#r-cpu').textContent=st.cpu_absolute.toFixed(0)+'% / '+limits.cpu+'%';$('#r-disk').textContent=fmt(st.disk_bytes)+' / '+limits.disk+' MB';draw()}
+ $('#r-ram').textContent=fmt(st.memory_bytes)+' / '+limits.memory+' MB';$('#r-cpu').textContent=st.cpu_absolute.toFixed(0)+'% / '+limits.cpu+'%';$('#r-disk').textContent=fmt(st.disk_bytes)+' / '+limits.disk+' MB';
+ [['ram',ram],['cpu',cpu],['disk',disk]].forEach(([k,v])=>{$('#'+k+'-bar').style.width=Math.max(0,Math.min(100,v))+'%';$('#'+k+'-usage').textContent=v.toFixed(1)+'% wykorzystania przydzielonego limitu'});draw()}
 async function overview(){const o=await run(()=>api('overview'));if(!o)return;limits=o.limits;setState(o.state);
- $('#info').textContent=(o.ip?o.ip+':'+o.port:'adres niedostępny')+' · ID '+o.identifier+' · '+o.software+' '+o.version;
- $('#sinfo').innerHTML=['Adres: '+(o.ip?o.ip+':'+o.port:'–'),'ID serwera: '+o.identifier,'Oprogramowanie: '+o.software+' '+o.version,'Utworzony: '+o.created_at,'Wygasa: '+(o.expires_at||'–')].map(t=>'<div></div>').join('');
- [...$('#sinfo').children].forEach((d,i)=>d.textContent=['Adres: '+(o.ip?o.ip+':'+o.port:'–'),'ID serwera: '+o.identifier,'Oprogramowanie: '+o.software+' '+o.version,'Utworzony: '+o.created_at,'Wygasa: '+(o.expires_at||'–')][i]);
+ $('#dash-state').textContent=o.state;$('#dash-state').className='pill '+o.state;
+ $('#dash-ip').textContent=o.ip?(o.ip+':'+o.port):'Adres niedostępny';
+ $('#dash-software').textContent=(o.software||'').toUpperCase()+' '+(o.version||'');
+ $('#dash-id').textContent='ID serwera: '+o.identifier;
+ $('#info').textContent='Utworzono: '+(o.created_at||'–')+' · Wygasa: '+(o.expires_at||'–');
  if(o.res)stats(o.res)}
 overview();setInterval(()=>{if(!ws||ws.readyState!==1)overview()},8000);
 document.querySelectorAll('[data-power]').forEach(b=>b.onclick=async()=>{const s=b.dataset.power;

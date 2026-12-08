@@ -8,23 +8,30 @@ page_head($s['name'], 'panel', '<link rel="stylesheet" href="'.$cm.'codemirror.m
 <h1><?= e($s['name']) ?> <span class="pill" id="state">…</span></h1><p class="sub muted" id="info">Ładowanie danych z Pterodactyla…</p>
 <?php if ($s['status'] === 'suspended'): ?><div class="alert err">Serwer jest zawieszony. Skontaktuj się z pomocą techniczną.</div><?php endif ?>
 <div class="tabs" id="tabs">
-<?php foreach (['console' => 'Konsola', 'files' => 'Pliki', 'settings' => 'Ustawienia', 'versions' => 'Wersje', 'databases' => 'Bazy danych', 'backups' => 'Kopie zapasowe', 'schedules' => 'Harmonogramy', 'subusers' => 'Użytkownicy serwera', 'network' => 'Sieć'] as $k => $n): ?>
+<?php foreach (['console' => 'Konsola', 'files' => 'Pliki', 'settings' => 'Ustawienia', 'databases' => 'Bazy danych', 'backups' => 'Kopie zapasowe', 'versions' => 'Wersje', 'schedules' => 'Harmonogramy', 'subusers' => 'Użytkownicy serwera', 'network' => 'Sieć'] as $k => $n): ?>
 <button data-tab="<?= $k ?>" class="<?= in_array($k, ['versions', 'schedules', 'subusers', 'network']) ? 'off' : '' ?>"><?= e($n) ?></button><?php endforeach ?></div>
 
-<div class="tab" id="tab-console"><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="muted">Połączenie: <b id="conn">…</b></span>
+<div class="tab" id="tab-console">
+<div class="grid server-overview">
+<div class="card stat"><span>Adres serwera</span><b id="dash-ip" class="dash-address">Ładowanie…</b><small id="dash-software" class="muted">Pobieranie informacji…</small></div>
+<div class="card stat"><span>Status</span><b><span class="pill" id="dash-state">…</span></b><small class="muted" id="dash-id">ID: …</small></div>
+<div class="card stat"><span>Pamięć RAM</span><b id="r-ram">–</b><div class="bar"><i id="ram-bar"></i></div><small class="muted" id="ram-usage">–</small></div>
+<div class="card stat"><span>Procesor CPU</span><b id="r-cpu">–</b><div class="bar"><i id="cpu-bar"></i></div><small class="muted" id="cpu-usage">–</small></div>
+<div class="card stat"><span>Dysk</span><b id="r-disk">–</b><div class="bar"><i id="disk-bar"></i></div><small class="muted" id="disk-usage">–</small></div>
+<div class="card stat"><span>Połączenie konsoli</span><b id="conn">Łączenie…</b><small class="muted">Aktualizacja na żywo</small></div>
+</div>
+<div class="card server-chart"><b>Wykres użycia CPU i RAM</b><canvas id="chart" width="900" height="120"></canvas></div>
+<div class="card server-controls"><div><b>Sterowanie serwerem</b><p class="hint">Uruchamiaj, zatrzymuj lub restartuj serwer.</p></div><div class="row"><button class="btn primary" data-power="start">START</button><button class="btn" data-power="restart">RESTART</button><button class="btn danger" data-power="stop">STOP</button></div></div>
+<div class="card console-card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Konsola serwera</b>
 <span class="row"><label style="margin:0;display:flex;grid-auto-flow:column;align-items:center"><input type="checkbox" id="auto" checked style="width:auto"> Autoprzewijanie</label><button class="btn sm" id="clear">Wyczyść</button></span></div>
 <div id="term" aria-live="off"></div><form class="cmd" id="cmdf"><input id="cmd" placeholder="Wpisz komendę…" autocomplete="off"><button class="btn primary">Wyślij</button></form></div>
+</div>
 
 <div class="tab" id="tab-files"><div class="row" style="margin-bottom:12px"><b id="crumb" style="flex:1"></b><input id="fsearch" placeholder="Szukaj w folderze…" style="max-width:200px">
 <button class="btn sm" id="f-up">Wyślij plik</button><button class="btn sm" id="f-nf">Nowy plik</button><button class="btn sm" id="f-nd">Nowy folder</button><button class="btn sm" id="f-ref">Odśwież</button><input type="file" id="upin" hidden></div>
 <div class="card" style="padding:0" id="flist"></div></div>
 
-<div class="tab" id="tab-settings"><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
-<div class="card"><h2>Sterowanie</h2><div class="row"><button class="btn sm" data-power="start">START</button><button class="btn sm" data-power="stop">STOP</button><button class="btn sm" data-power="restart">RESTART</button><button class="btn sm danger" data-power="kill">KILL</button></div>
-<p class="hint" style="margin-top:10px">KILL wymusza zatrzymanie – może uszkodzić dane świata.</p></div>
-<div class="card"><h2>Zasoby</h2><p>RAM <span id="r-ram">–</span></p><p>CPU <span id="r-cpu">–</span></p><p>Dysk <span id="r-disk">–</span></p><canvas id="chart" width="600" height="120"></canvas></div>
-<div class="card"><h2>Informacje</h2><div id="sinfo" class="muted"></div></div>
-<div class="card"><h2>Nazwa serwera</h2><label><input id="rn" value="<?= e($s['name']) ?>" maxlength="60"></label><button class="btn primary" id="rnb">Zmień nazwę</button></div></div></div>
+<div class="tab" id="tab-settings"><div class="card"><h2>Ustawienia serwera</h2><label>Nazwa serwera<input id="rn" value="<?= e($s['name']) ?>" maxlength="60"></label><button class="btn primary" id="rnb">Zmień nazwę</button><p class="hint" style="margin-top:12px">Adres IP, status, zasoby i sterowanie serwerem są dostępne na głównej zakładce Konsola.</p></div></div>
 
 <div class="tab" id="tab-databases"><div class="row" style="margin-bottom:12px"><input id="dbn" placeholder="Nazwa bazy" style="max-width:220px"><button class="btn primary" id="dbc">Utwórz bazę</button><span class="muted" id="dblim"></span></div><div id="dblist"></div></div>
 <div class="tab" id="tab-backups"><div class="row" style="margin-bottom:12px"><input id="bkn" placeholder="Nazwa kopii (opcjonalnie)" style="max-width:260px"><button class="btn primary" id="bkc">Utwórz kopię</button><span class="muted" id="bklim"></span></div><div id="bklist"></div></div>
