@@ -24,6 +24,7 @@ async function overview(){const o=await run(()=>api('overview'));if(!o)return;li
  $('#dash-ip').textContent=o.ip?(o.ip+':'+o.port):'Adres niedostępny';
  $('#dash-software').textContent=(o.software||'').toUpperCase()+' '+(o.version||'');
  $('#dash-id').textContent='ID serwera: '+o.identifier;
+ $('#info').textContent='Utworzono: '+(o.created_at||'–')+' · Wygasa: '+(o.expires_at||'–');
  if(o.res)stats(o.res)}
 overview();setInterval(()=>{if(!ws||ws.readyState!==1)overview()},8000);
 document.querySelectorAll('[data-power]').forEach(b=>b.onclick=async()=>{const s=b.dataset.power;
