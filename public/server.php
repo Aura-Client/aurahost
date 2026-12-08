@@ -20,6 +20,7 @@ page_head($s['name'], 'panel', '<link rel="stylesheet" href="'.$cm.'codemirror.m
 <div class="card stat"><span>Dysk</span><b id="r-disk">–</b><div class="bar"><i id="disk-bar"></i></div><small class="muted" id="disk-usage">–</small></div>
 <div class="card stat"><span>Połączenie konsoli</span><b id="conn">Łączenie…</b><small class="muted">Aktualizacja na żywo</small></div>
 </div>
+<div class="card server-chart"><b>Wykres użycia CPU i RAM</b><canvas id="chart" width="900" height="120"></canvas></div>
 <div class="card server-controls"><div><b>Sterowanie serwerem</b><p class="hint">Uruchamiaj, zatrzymuj lub restartuj serwer.</p></div><div class="row"><button class="btn primary" data-power="start">START</button><button class="btn" data-power="restart">RESTART</button><button class="btn danger" data-power="stop">STOP</button></div></div>
 <div class="card console-card"><div class="row" style="justify-content:space-between;margin-bottom:10px"><b>Konsola serwera</b>
 <span class="row"><label style="margin:0;display:flex;grid-auto-flow:column;align-items:center"><input type="checkbox" id="auto" checked style="width:auto"> Autoprzewijanie</label><button class="btn sm" id="clear">Wyczyść</button></span></div>
