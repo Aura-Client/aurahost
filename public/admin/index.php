@@ -150,7 +150,7 @@ $form = fn(string $do, array $f, string $btn, string $cls = 'btn sm') => '<form 
 page_head('Admin', 'admin');
 switch ($p) {
 case 'users':
-    if (isset($_GET['u'])) { $v = q("SELECT * FROM users WHERE id=? AND email NOT LIKE 'deleted-%@account.invalid'", [(int)$_GET['u']])->fetch(); if (!$v) { echo '<div class="empty">Nie znaleziono klienta.</div>'; break; }
+    if (isset($_GET['u'])) { $v = q('SELECT * FROM users WHERE id=?', [(int)$_GET['u']])->fetch(); if (!$v) { echo '<div class="empty">Nie znaleziono klienta.</div>'; break; }
         $ss = q('SELECT * FROM servers WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $oo = q('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $pp = q('SELECT pa.* FROM payments pa JOIN orders o ON o.id=pa.order_id WHERE o.user_id=? ORDER BY pa.id DESC', [$v['id']])->fetchAll(); $ww = q('SELECT * FROM wallet_transactions WHERE user_id=? ORDER BY id DESC LIMIT 20', [$v['id']])->fetchAll(); ?>
 <h1><?= e($v['display_name']) ?></h1><p class="sub"><?= e($v['email']) ?> · <span class="pill <?= e($v['status']) ?>"><?= e($v['status']) ?></span> · <a href="?p=users">← lista</a></p>
 <div class="card"><h2>Weryfikacja e-mail</h2><p>Status: <?php if ($v['email_verified_at'] !== null): ?><span class="pill active">Potwierdzony</span> · <?= e($v['email_verified_at']) ?><?php else: ?><span class="pill suspended">Niepotwierdzony</span><?php endif; ?></p>
@@ -167,7 +167,7 @@ case 'users':
 <div class="card"><h2>Zamówienia</h2><?php foreach ($oo as $o) echo '<p>#'.$o['id'].' '.e($o['server_name']).' '.money($o['amount_grosz']).' <span class="pill '.e($o['payment_status']).'">'.e($o['payment_status']).'</span></p>'; if (!$oo) echo '<span class="muted">Brak.</span>'; ?></div>
 <div class="card"><h2>Płatności</h2><?php foreach ($pp as $x) echo '<p>'.e($x['created_at']).' '.money($x['amount_grosz']).' '.e($x['status']).'</p>'; if (!$pp) echo '<span class="muted">Brak.</span>'; ?></div>
 <?php break; }
-    $qs = trim($_GET['q'] ?? ''); $rows = q("SELECT * FROM users WHERE email NOT LIKE 'deleted-%@account.invalid' AND (email LIKE ? OR display_name LIKE ?) ORDER BY id DESC LIMIT 100", ['%'.$qs.'%', '%'.$qs.'%'])->fetchAll(); ?>
+    $qs = trim($_GET['q'] ?? ''); $rows = q('SELECT * FROM users WHERE email LIKE ? OR display_name LIKE ? ORDER BY id DESC LIMIT 100', ['%'.$qs.'%', '%'.$qs.'%'])->fetchAll(); ?>
 <h1>Klienci</h1><form class="row" style="margin:12px 0"><input type="hidden" name="p" value="users"><input name="q" value="<?= e($qs) ?>" placeholder="Szukaj e-mail / nazwa" style="max-width:280px"><button class="btn">Szukaj</button></form>
 <?php if (!$rows) echo '<div class="empty">Brak wyników.</div>'; else { ?><div class="card tw"><table><tr><th>#</th><th>Nazwa</th><th>E-mail</th><th>Rola</th><th>Status</th><th>Weryfikacja e-mail</th><th>Utworzony</th></tr>
 <?php foreach ($rows as $r) echo '<tr><td>'.$r['id'].'</td><td><a href="?p=users&u='.$r['id'].'">'.e($r['display_name']).'</a></td><td>'.e($r['email']).'</td><td>'.e($r['role']).'</td><td><span class="pill '.e($r['status']).'">'.e($r['status']).'</span></td><td>'.($r['email_verified_at'] !== null ? '<span class="pill active">Potwierdzony</span>' : '<span class="pill suspended">Niepotwierdzony</span>').'</td><td>'.e($r['created_at']).'</td></tr>'; ?></table></div><?php } break;
