@@ -9,6 +9,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require(); $do = $_POST['do'] ?? ''; $aid = (int)$adm['id'];
     try {
         switch ($do) {
+            case 'wallet_credit':
+                $uid = (int)($_POST['id'] ?? 0);
+                $raw = str_replace(',', '.', trim((string)($_POST['amount'] ?? '')));
+                if (!preg_match('/^(\\d{1,5})(?:\\.(\\d{1,2}))?$/', $raw, $m)) throw new RuntimeException('Wpisz poprawną kwotę, np. 25 lub 25,50.');
+                $amount = ((int)$m[1] * 100) + (int)str_pad($m[2] ?? '0', 2, '0');
+                if ($amount < 1 || $amount > 500000) throw new RuntimeException('Kwota musi wynosić od 0,01 zł do 5 000,00 zł.');
+                $note = trim((string)($_POST['note'] ?? ''));
+                if (mb_strlen($note) > 120) throw new RuntimeException('Opis może mieć maksymalnie 120 znaków.');
+                db()->beginTransaction();
+                try {
+                    $target = q('SELECT id, email FROM users WHERE id=? FOR UPDATE', [$uid])->fetch();
+                    if (!$target) throw new RuntimeException('Nie znaleziono klienta.');
+                    q('UPDATE users SET wallet_balance_grosz = wallet_balance_grosz + ? WHERE id=?', [$amount, $uid]);
+                    $description = 'Ręczne doładowanie przez administratora'.($note !== '' ? ': '.$note : '');
+                    q("INSERT INTO wallet_transactions (user_id,direction,amount_grosz,description) VALUES (?,'credit',?,?)", [$uid, $amount, $description]);
+                    notify($uid, 'Administrator doładował Twój portfel kwotą '.money($amount).'.');
+                    db()->commit();
+                } catch (Throwable $e) {
+                    if (db()->inTransaction()) db()->rollBack();
+                    throw $e;
+                }
+                log_act($aid, 'admin.wallet_credit', $target['email'].' +'.money($amount).($note !== '' ? ' · '.$note : ''));
+                flash('Doładowano portfel użytkownika o '.money($amount).'.');
+                back('users', '&u='.$uid);
             case 'user_status':
                 $uid = (int)$_POST['id']; if ($uid === $aid) throw new RuntimeException('Nie możesz zawiesić własnego konta.');
                 q('UPDATE users SET status=? WHERE id=?', [$_POST['status'] === 'suspended' ? 'suspended' : 'active', $uid]); log_act($aid, 'admin.user_status', $uid.' '.$_POST['status']); flash('Zapisano.'); back('users', '&u='.$uid);
@@ -76,11 +100,16 @@ page_head('Admin', 'admin');
 switch ($p) {
 case 'users':
     if (isset($_GET['u'])) { $v = q('SELECT * FROM users WHERE id=?', [(int)$_GET['u']])->fetch(); if (!$v) { echo '<div class="empty">Nie znaleziono klienta.</div>'; break; }
-        $ss = q('SELECT * FROM servers WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $oo = q('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $pp = q('SELECT pa.* FROM payments pa JOIN orders o ON o.id=pa.order_id WHERE o.user_id=? ORDER BY pa.id DESC', [$v['id']])->fetchAll(); ?>
+        $ss = q('SELECT * FROM servers WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $oo = q('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $pp = q('SELECT pa.* FROM payments pa JOIN orders o ON o.id=pa.order_id WHERE o.user_id=? ORDER BY pa.id DESC', [$v['id']])->fetchAll(); $ww = q('SELECT * FROM wallet_transactions WHERE user_id=? ORDER BY id DESC LIMIT 20', [$v['id']])->fetchAll(); ?>
 <h1><?= e($v['display_name']) ?></h1><p class="sub"><?= e($v['email']) ?> · <span class="pill <?= e($v['status']) ?>"><?= e($v['status']) ?></span> · <a href="?p=users">← lista</a></p>
 <div class="row" style="margin-bottom:16px"><?= $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') ?></div>
 <div class="card"><h2>Serwery</h2><?php foreach ($ss as $s) echo '<p>'.e($s['name']).' <span class="pill '.e($s['status']).'">'.e($s['status']).'</span></p>'; if (!$ss) echo '<span class="muted">Brak.</span>'; ?></div>
-<div class="card"><h2>Portfel</h2><p>Saldo: <strong><?= money((int)$v['wallet_balance_grosz']) ?></strong></p></div>
+<div class="card"><h2>Portfel</h2><p>Saldo: <strong><?= money((int)$v['wallet_balance_grosz']) ?></strong></p>
+<form method="post" style="margin:14px 0;padding-top:12px;border-top:1px solid var(--border)"><?= csrf_field() ?><input type="hidden" name="do" value="wallet_credit"><input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
+<div class="row"><label>Kwota doładowania (zł)<input type="number" name="amount" min="0.01" max="5000" step="0.01" placeholder="np. 25,00" required style="max-width:180px"></label><label>Opis (opcjonalnie)<input name="note" maxlength="120" placeholder="np. rekompensata" style="max-width:240px"></label><button class="btn primary" type="submit" onclick="return confirm('Doładować portfel tego użytkownika?')">Doładuj portfel</button></div>
+</form>
+<h3>Ostatnie operacje</h3><?php if (!$ww) echo '<p class="muted">Brak operacji.</p>'; else { ?><div class="tw"><table><tr><th>Data</th><th>Opis</th><th>Typ</th><th>Kwota</th></tr><?php foreach ($ww as $w) echo '<tr><td>'.e($w['created_at']).'</td><td>'.e($w['description']).'</td><td>'.($w['direction'] === 'credit' ? 'Doładowanie' : 'Zakup').'</td><td>'.($w['direction'] === 'credit' ? '+' : '−').money((int)$w['amount_grosz']).'</td></tr>'; ?></table></div><?php } ?>
+</div>
 <div class="card"><h2>Zamówienia</h2><?php foreach ($oo as $o) echo '<p>#'.$o['id'].' '.e($o['server_name']).' '.money($o['amount_grosz']).' <span class="pill '.e($o['payment_status']).'">'.e($o['payment_status']).'</span></p>'; if (!$oo) echo '<span class="muted">Brak.</span>'; ?></div>
 <div class="card"><h2>Płatności</h2><?php foreach ($pp as $x) echo '<p>'.e($x['created_at']).' '.money($x['amount_grosz']).' '.e($x['status']).'</p>'; if (!$pp) echo '<span class="muted">Brak.</span>'; ?></div>
 <?php break; }
