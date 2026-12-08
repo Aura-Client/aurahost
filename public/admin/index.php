@@ -61,6 +61,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 log_act($aid, 'admin.wallet_credit', $target['email'].' +'.money($amount).($note !== '' ? ' · '.$note : ''));
                 flash('Doładowano portfel użytkownika o '.money($amount).'.');
                 back('users', '&u='.$uid);
+            case 'user_delete':
+                $uid = (int)($_POST['id'] ?? 0);
+                if ($uid < 1 || $uid === $aid) throw new RuntimeException('Nie możesz usunąć własnego konta.');
+                $target = q("SELECT id,email,display_name,role FROM users WHERE id=?", [$uid])->fetch();
+                if (!$target) throw new RuntimeException('Nie znaleziono klienta.');
+                if ($target['role'] !== 'user') throw new RuntimeException('Można usuwać wyłącznie konta klientów, nie administratorów.');
+                $servers = q("SELECT id,ptero_server_id,status FROM servers WHERE user_id=? AND status<>'deleted' ORDER BY id", [$uid])->fetchAll();
+                $deletedServerIds = [];
+                foreach ($servers as $server) {
+                    $remote = Ptero::app('DELETE', '/servers/'.(int)$server['ptero_server_id']);
+                    if (!$remote['ok'] && (int)$remote['code'] !== 404) {
+                        foreach ($deletedServerIds as $deletedId) q("UPDATE servers SET status='deleted' WHERE id=?", [$deletedId]);
+                        throw new RuntimeException('Nie udało się usunąć serwera Pterodactyl ID '.(int)$server['ptero_server_id'].' (HTTP '.(int)$remote['code'].'). Konto nie zostało usunięte; sprawdź stan serwerów i spróbuj ponownie.');
+                    }
+                    $deletedServerIds[] = (int)$server['id'];
+                }
+                foreach ($deletedServerIds as $deletedId) q("UPDATE servers SET status='deleted' WHERE id=?", [$deletedId]);
+                $anonymousEmail = 'deleted-'.$uid.'@account.invalid';
+                $randomPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+                q("UPDATE users SET email=?, display_name='Usunięte konto', password_hash=?, status='suspended', email_verified_at=NULL, verify_token=NULL, reset_token_hash=NULL, reset_expires_at=NULL, ptero_user_id=NULL, failed_logins=0, locked_until=NULL WHERE id=?", [$anonymousEmail, $randomPassword, $uid]);
+                log_act($aid, 'admin.user_delete', 'Konto '.$uid.' ('.$target['email'].') zanonimizowane; historia płatności i zamówień zachowana.');
+                flash('Konto zostało usunięte z dostępu AuraHost i zanonimizowane. Serwery usunięto, a historia płatności, faktur i zamówień została zachowana.');
+                back('users');
             case 'user_status':
                 $uid = (int)$_POST['id']; if ($uid === $aid) throw new RuntimeException('Nie możesz zawiesić własnego konta.');
                 q('UPDATE users SET status=? WHERE id=?', [$_POST['status'] === 'suspended' ? 'suspended' : 'active', $uid]); log_act($aid, 'admin.user_status', $uid.' '.$_POST['status']); flash('Zapisano.'); back('users', '&u='.$uid);
@@ -132,7 +155,8 @@ case 'users':
 <h1><?= e($v['display_name']) ?></h1><p class="sub"><?= e($v['email']) ?> · <span class="pill <?= e($v['status']) ?>"><?= e($v['status']) ?></span> · <a href="?p=users">← lista</a></p>
 <div class="card"><h2>Weryfikacja e-mail</h2><p>Status: <?php if ($v['email_verified_at'] !== null): ?><span class="pill active">Potwierdzony</span> · <?= e($v['email_verified_at']) ?><?php else: ?><span class="pill suspended">Niepotwierdzony</span><?php endif; ?></p>
 <?php if ($v['email_verified_at'] === null): ?><?= $form('email_verify', ['id' => $v['id']], 'Potwierdź ręcznie', 'btn sm primary') ?><?php else: ?><?= $form('email_unverify', ['id' => $v['id']], 'Cofnij weryfikację', 'btn sm danger') ?><?php endif; ?></div>
-<div class="row" style="margin-bottom:16px"><?= $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') ?></div>
+<div class="row" style="margin-bottom:16px"><?= $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') ?>
+<form method="post" style="display:inline" onsubmit="return confirm('UWAGA: konto zostanie zanonimizowane, logowanie zablokowane, a wszystkie serwery klienta usunięte z Pterodactyl. Historia płatności, faktur i zamówień pozostanie. Kontynuować?')"><?= csrf_field() ?><input type="hidden" name="do" value="user_delete"><input type="hidden" name="id" value="<?= (int)$v['id'] ?>"><button class="btn sm danger" type="submit">Usuń konto</button></form></div>
 <div class="card"><h2>Serwery</h2><?php foreach ($ss as $s) echo '<p>'.e($s['name']).' <span class="pill '.e($s['status']).'">'.e($s['status']).'</span></p>'; if (!$ss) echo '<span class="muted">Brak.</span>'; ?></div>
 <div class="card"><h2>Portfel</h2><p>Saldo: <strong><?= money((int)$v['wallet_balance_grosz']) ?></strong></p>
 <form method="post" style="margin:14px 0;padding-top:12px;border-top:1px solid var(--border)"><?= csrf_field() ?><input type="hidden" name="do" value="wallet_credit"><input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
