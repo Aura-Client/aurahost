@@ -9,6 +9,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_require(); $do = $_POST['do'] ?? ''; $aid = (int)$adm['id'];
     try {
         switch ($do) {
+            case 'email_verify':
+                $uid = (int)($_POST['id'] ?? 0);
+                $target = q('SELECT id,email,email_verified_at FROM users WHERE id=?', [$uid])->fetch();
+                if (!$target) throw new RuntimeException('Nie znaleziono klienta.');
+                if ($target['email_verified_at'] === null) {
+                    q('UPDATE users SET email_verified_at=NOW(), verify_token=NULL WHERE id=?', [$uid]);
+                    notify($uid, 'Administrator ręcznie potwierdził adres e-mail Twojego konta.');
+                    log_act($aid, 'admin.email_verify', $target['email']);
+                    flash('Adres e-mail użytkownika został ręcznie potwierdzony.');
+                } else {
+                    flash('Ten adres e-mail jest już potwierdzony.', 'warn');
+                }
+                back('users', '&u='.$uid);
+            case 'email_unverify':
+                $uid = (int)($_POST['id'] ?? 0);
+                $target = q('SELECT id,email,email_verified_at FROM users WHERE id=?', [$uid])->fetch();
+                if (!$target) throw new RuntimeException('Nie znaleziono klienta.');
+                if ($target['email_verified_at'] !== null) {
+                    $token = bin2hex(random_bytes(32));
+                    q('UPDATE users SET email_verified_at=NULL, verify_token=? WHERE id=?', [hash('sha256', $token), $uid]);
+                    send_mail($target['email'], 'Ponownie potwierdź adres e-mail', '<p>Weryfikacja adresu e-mail w Twoim koncie AuraHost została cofnięta przez administratora. Aby ponownie potwierdzić adres, kliknij: <a href="'.e(app_url('/verify.php?t='.$token)).'">potwierdź adres e-mail</a>.</p>');
+                    notify($uid, 'Cofnięto potwierdzenie adresu e-mail. Wysłaliśmy nowy link weryfikacyjny.');
+                    log_act($aid, 'admin.email_unverify', $target['email']);
+                    flash('Cofnięto weryfikację i wysłano użytkownikowi nowy link potwierdzający.');
+                } else {
+                    flash('Ten adres e-mail nie jest obecnie potwierdzony.', 'warn');
+                }
+                back('users', '&u='.$uid);
             case 'wallet_credit':
                 $uid = (int)($_POST['id'] ?? 0);
                 $raw = str_replace(',', '.', trim((string)($_POST['amount'] ?? '')));
@@ -102,6 +130,8 @@ case 'users':
     if (isset($_GET['u'])) { $v = q('SELECT * FROM users WHERE id=?', [(int)$_GET['u']])->fetch(); if (!$v) { echo '<div class="empty">Nie znaleziono klienta.</div>'; break; }
         $ss = q('SELECT * FROM servers WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $oo = q('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC', [$v['id']])->fetchAll(); $pp = q('SELECT pa.* FROM payments pa JOIN orders o ON o.id=pa.order_id WHERE o.user_id=? ORDER BY pa.id DESC', [$v['id']])->fetchAll(); $ww = q('SELECT * FROM wallet_transactions WHERE user_id=? ORDER BY id DESC LIMIT 20', [$v['id']])->fetchAll(); ?>
 <h1><?= e($v['display_name']) ?></h1><p class="sub"><?= e($v['email']) ?> · <span class="pill <?= e($v['status']) ?>"><?= e($v['status']) ?></span> · <a href="?p=users">← lista</a></p>
+<div class="card"><h2>Weryfikacja e-mail</h2><p>Status: <?php if ($v['email_verified_at'] !== null): ?><span class="pill active">Potwierdzony</span> · <?= e($v['email_verified_at']) ?><?php else: ?><span class="pill suspended">Niepotwierdzony</span><?php endif; ?></p>
+<?php if ($v['email_verified_at'] === null): ?><?= $form('email_verify', ['id' => $v['id']], 'Potwierdź ręcznie', 'btn sm primary') ?><?php else: ?><?= $form('email_unverify', ['id' => $v['id']], 'Cofnij weryfikację', 'btn sm danger') ?><?php endif; ?></div>
 <div class="row" style="margin-bottom:16px"><?= $form('user_status', ['id' => $v['id'], 'status' => 'suspended'], 'Zawieś konto', 'btn sm danger') ?></div>
 <div class="card"><h2>Serwery</h2><?php foreach ($ss as $s) echo '<p>'.e($s['name']).' <span class="pill '.e($s['status']).'">'.e($s['status']).'</span></p>'; if (!$ss) echo '<span class="muted">Brak.</span>'; ?></div>
 <div class="card"><h2>Portfel</h2><p>Saldo: <strong><?= money((int)$v['wallet_balance_grosz']) ?></strong></p>
@@ -115,8 +145,8 @@ case 'users':
 <?php break; }
     $qs = trim($_GET['q'] ?? ''); $rows = q('SELECT * FROM users WHERE email LIKE ? OR display_name LIKE ? ORDER BY id DESC LIMIT 100', ['%'.$qs.'%', '%'.$qs.'%'])->fetchAll(); ?>
 <h1>Klienci</h1><form class="row" style="margin:12px 0"><input type="hidden" name="p" value="users"><input name="q" value="<?= e($qs) ?>" placeholder="Szukaj e-mail / nazwa" style="max-width:280px"><button class="btn">Szukaj</button></form>
-<?php if (!$rows) echo '<div class="empty">Brak wyników.</div>'; else { ?><div class="card tw"><table><tr><th>#</th><th>Nazwa</th><th>E-mail</th><th>Rola</th><th>Status</th><th>Utworzony</th></tr>
-<?php foreach ($rows as $r) echo '<tr><td>'.$r['id'].'</td><td><a href="?p=users&u='.$r['id'].'">'.e($r['display_name']).'</a></td><td>'.e($r['email']).'</td><td>'.e($r['role']).'</td><td><span class="pill '.e($r['status']).'">'.e($r['status']).'</span></td><td>'.e($r['created_at']).'</td></tr>'; ?></table></div><?php } break;
+<?php if (!$rows) echo '<div class="empty">Brak wyników.</div>'; else { ?><div class="card tw"><table><tr><th>#</th><th>Nazwa</th><th>E-mail</th><th>Rola</th><th>Status</th><th>Weryfikacja e-mail</th><th>Utworzony</th></tr>
+<?php foreach ($rows as $r) echo '<tr><td>'.$r['id'].'</td><td><a href="?p=users&u='.$r['id'].'">'.e($r['display_name']).'</a></td><td>'.e($r['email']).'</td><td>'.e($r['role']).'</td><td><span class="pill '.e($r['status']).'">'.e($r['status']).'</span></td><td>'.($r['email_verified_at'] !== null ? '<span class="pill active">Potwierdzony</span>' : '<span class="pill suspended">Niepotwierdzony</span>').'</td><td>'.e($r['created_at']).'</td></tr>'; ?></table></div><?php } break;
 
 case 'servers':
     $rows = q("SELECT s.*, u.email, o.software, o.mc_version FROM servers s JOIN users u ON u.id=s.user_id JOIN orders o ON o.id=s.order_id WHERE s.status<>'deleted' ORDER BY s.id DESC")->fetchAll();
